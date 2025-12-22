@@ -2,6 +2,8 @@
 
 A production-ready LLM orchestration service built with NestJS that provides intelligent multi-agent reasoning, tool execution, RAG capabilities, and conversation management. The system features **adaptive planning** that automatically decides whether to use complex multi-step orchestration or simple direct responses based on query complexity.
 
+This was a personal projec build with Claude code on a rainy Sunday.
+
 ## What This Project Is
 
 **nest-agent-runtime** is a sophisticated middleware/backend system for managing AI agent workflows. It acts as an orchestration layer between your application and various LLM providers (OpenAI, Anthropic), providing:
@@ -2120,4 +2122,4 @@ For issues, questions, or feature requests, please open an issue on GitHub.
 
 ---
 
-Built with care for production AI applications.
+Built with ❤️ and Claude code.
