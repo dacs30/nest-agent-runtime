@@ -1,4 +1,4 @@
-import { OrchestrateRequest, OrchestrateResponse } from './types';
+import { OrchestrateRequest, OrchestrateResponse, StreamEvent } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX || '/api/v1';
@@ -42,7 +42,7 @@ export class OrchestrationAPIClient {
 
   async streamOrchestrate(
     request: OrchestrateRequest,
-    onEvent: (event: any) => void
+    onEvent: (event: StreamEvent) => void
   ): Promise<void> {
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
@@ -83,17 +83,16 @@ export class OrchestrationAPIClient {
         buffer = lines.pop() || '';
 
         for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6);
-            if (data === '[DONE]') {
-              return;
-            }
-            try {
-              const event = JSON.parse(data);
-              onEvent(event);
-            } catch (e) {
-              console.error('Failed to parse SSE event:', e);
-            }
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6);
+          if (data === '[DONE]') {
+            return;
+          }
+          try {
+            const event = JSON.parse(data) as StreamEvent;
+            onEvent(event);
+          } catch (e) {
+            console.error('Failed to parse SSE event:', e);
           }
         }
       }

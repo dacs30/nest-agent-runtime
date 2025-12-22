@@ -238,7 +238,8 @@ export class ModelRouterService {
   ): number {
     // Simplified cost calculation (update with actual pricing)
     const costs: Record<string, { input: number; output: number }> = {
-      'gpt-4-turbo-preview': { input: 0.01, output: 0.03 }, // per 1K tokens
+      'gpt-5': { input: 0.015, output: 0.045 }, // placeholder per 1K tokens
+      'gpt-4-turbo-preview': { input: 0.01, output: 0.03 },
       'gpt-4': { input: 0.03, output: 0.06 },
       'gpt-3.5-turbo': { input: 0.0005, output: 0.0015 },
       'claude-3-opus-20240229': { input: 0.015, output: 0.075 },

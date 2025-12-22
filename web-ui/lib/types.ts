@@ -81,6 +81,25 @@ export interface OrchestrateResponse {
   }>;
 }
 
+export type StreamEvent =
+  | { type: 'token'; content: string }
+  | { type: 'agent_start'; agent: string }
+  | { type: 'agent_end'; agent: string; output: any }
+  | { type: 'tool_call'; tool: string; input: any }
+  | { type: 'tool_result'; tool: string; output: any }
+  | {
+      type: 'final';
+      message: {
+        id: string;
+        role: 'assistant' | 'user' | 'system';
+        content: string;
+        contentType?: string;
+      };
+      metadata: any;
+    }
+  | { type: 'error'; error: string };
+
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';

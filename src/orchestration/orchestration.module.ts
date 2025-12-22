@@ -5,6 +5,7 @@ import { AgentsModule } from '../agents/agents.module';
 import { StreamingModule } from '../streaming/streaming.module';
 import { ToolsModule } from '../tools/tools.module';
 import { SecurityModule } from '../security/security.module';
+import { ModelsModule } from '../models/models.module';
 import { OrchestrationController } from './orchestration.controller';
 import { OrchestrationService } from './orchestration.service';
 import { ExecutionEngineService } from './execution-engine.service';
@@ -17,6 +18,7 @@ import { ExecutionEngineService } from './execution-engine.service';
     StreamingModule,
     ToolsModule,
     SecurityModule,
+    ModelsModule,
   ],
   controllers: [OrchestrationController],
   providers: [OrchestrationService, ExecutionEngineService],

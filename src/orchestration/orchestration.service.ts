@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Subject } from 'rxjs';
 import { ConversationsService } from '../conversations/conversations.service';
 import { MessagesService } from '../conversations/messages.service';
 import { ContextService } from '../context/context.service';
@@ -9,6 +10,8 @@ import { ExecutionEngineService } from './execution-engine.service';
 import { PiiFilterService } from '../security/pii-filter.service';
 import { OrchestrateRequestDto } from './dto/orchestrate-request.dto';
 import { OrchestrateResponseDto } from './dto/orchestrate-response.dto';
+import { ModelRouterService } from '../models/model-router.service';
+import { StreamEvent } from '../streaming/stream-manager.service';
 
 @Injectable()
 export class OrchestrationService {
@@ -23,6 +26,7 @@ export class OrchestrationService {
     private readonly agentExecutor: AgentExecutorService,
     private readonly executionEngine: ExecutionEngineService,
     private readonly piiFilter: PiiFilterService,
+    private readonly modelRouter: ModelRouterService,
   ) {}
 
   /**
@@ -198,7 +202,7 @@ export class OrchestrationService {
         conversation.id,
         filteredContent,
         {
-          model: 'gpt-4-turbo-preview',
+                model: 'gpt-5',
           steps: stepsExecuted,
           toolCalls: toolCallsMade,
         },
@@ -234,6 +238,245 @@ export class OrchestrationService {
     } catch (error: any) {
       this.logger.error('Orchestration error', error);
       throw error;
+    }
+  }
+
+  /**
+   * Streaming orchestration using SSE
+   */
+  async orchestrateStream(
+    userId: string,
+    request: OrchestrateRequestDto,
+    emitter: Subject<StreamEvent>,
+  ): Promise<void> {
+    const startTime = Date.now();
+    this.logger.log(`Streaming orchestration for user ${userId}`);
+
+    const safeEmit = (event: StreamEvent) => {
+      try {
+        emitter.next(event);
+      } catch (err) {
+        this.logger.error('Failed to emit stream event', err);
+      }
+    };
+
+    try {
+      const conversation = await this.conversations.getOrCreate(
+        userId,
+        request.conversationId,
+      );
+
+      // Extract user content
+      let userContent: string;
+      if (typeof request.input.content === 'string') {
+        userContent = request.input.content;
+      } else if (
+        typeof request.input.content === 'object' &&
+        request.input.content !== null
+      ) {
+        const contentObj = request.input.content as Record<string, any>;
+        if (typeof contentObj.text === 'string') {
+          userContent = contentObj.text;
+        } else if (typeof contentObj.content === 'string') {
+          userContent = contentObj.content;
+        } else {
+          userContent = JSON.stringify(request.input.content);
+        }
+      } else {
+        userContent = String(request.input.content);
+      }
+
+      const userMessage = await this.messages.create(
+        conversation.id,
+        'user',
+        { content: userContent },
+        request.input.type,
+      );
+
+      const context = await this.contextService.buildContext(
+        conversation.id,
+        userId,
+        {
+          ...request.options?.context,
+          ragQuery: request.options?.context?.ragQuery || userContent,
+        },
+      );
+
+      const planningMode = request.options?.execution?.planningMode || 'adaptive';
+      const needsPlanning = this.needsPlanning(userContent, planningMode);
+
+      if (needsPlanning) {
+        safeEmit({ type: 'agent_start', agent: 'planner' });
+
+        const plan = await this.planner.generatePlan({
+          messages: [
+            ...context.formattedMessages,
+            {
+              role: 'user' as const,
+              content: userContent,
+            },
+          ],
+          context: context.fullContext,
+        });
+
+        const maxSteps =
+          request.options?.execution?.maxSteps ||
+          this.configService.get<number>('orchestration.maxAgentSteps') ||
+          20;
+
+        const executionResult = await this.executionEngine.executePlan(plan, {
+          conversationId: conversation.id,
+          messageId: userMessage.id,
+          userId,
+          options: request.options,
+          maxSteps,
+          currentStep: 0,
+        });
+
+        const filteredContent = this.piiFilter.isEnabled()
+          ? this.piiFilter.filterString(executionResult.output)
+          : executionResult.output;
+
+        safeEmit({
+          type: 'agent_end',
+          agent: 'planner',
+          output: filteredContent,
+        });
+
+        const assistantMessage = await this.messages.createAssistantMessage(
+          conversation.id,
+          filteredContent,
+          {
+            model: 'gpt-5',
+            steps: executionResult.metadata.stepsExecuted,
+            toolCalls: executionResult.metadata.toolCallsMade,
+          },
+        );
+
+        safeEmit({
+          type: 'final',
+          message: {
+            id: assistantMessage.id,
+            role: 'assistant',
+            content: filteredContent,
+            contentType: 'text',
+          },
+          metadata: {
+            modelUsed: 'gpt-5',
+            tokensUsed: { input: 0, output: 0 },
+            agentActivity: [
+              {
+                agent: 'planner',
+                steps: executionResult.metadata.stepsExecuted,
+                toolCalls: executionResult.metadata.toolCallsMade,
+              },
+            ],
+            conversationId: conversation.id,
+            executionTime: Date.now() - startTime,
+          },
+        });
+
+        emitter.complete();
+        return;
+      }
+
+      // Default / simple path: stream tokens from model
+      safeEmit({ type: 'agent_start', agent: 'default' });
+
+      const systemMessage = {
+        role: 'system' as const,
+        content:
+          'You are a helpful AI assistant. Provide clear, accurate, and helpful responses to user questions and tasks.',
+      };
+
+      const messages = [
+        systemMessage,
+        ...context.formattedMessages,
+        {
+          role: 'user' as const,
+          content: userContent,
+        },
+      ];
+
+      let accumulated = '';
+      let usage: { inputTokens: number; outputTokens: number; totalTokens: number } | undefined;
+
+      await new Promise<void>((resolve, reject) => {
+        const stream$ = this.modelRouter.streamChat(messages, {
+          temperature: 0.7,
+          maxTokens: 4096,
+          preferredModel: request.options?.models?.preferredModel,
+          fallbackModels: request.options?.models?.fallbackModels,
+        });
+
+        const subscription = stream$.subscribe({
+          next: (chunk) => {
+            if (chunk.type === 'token' && chunk.content) {
+              accumulated += chunk.content;
+              safeEmit({ type: 'token', content: chunk.content });
+            } else if (chunk.type === 'done') {
+              usage = chunk.usage;
+            } else if (chunk.type === 'error') {
+              reject(new Error(chunk.error || 'Stream error'));
+            }
+          },
+          error: reject,
+          complete: () => {
+            subscription.unsubscribe();
+            resolve();
+          },
+        });
+      });
+
+      safeEmit({ type: 'agent_end', agent: 'default', output: accumulated });
+
+      const filteredContent = this.piiFilter.isEnabled()
+        ? this.piiFilter.filterString(accumulated)
+        : accumulated;
+
+      const assistantMessage = await this.messages.createAssistantMessage(
+        conversation.id,
+        filteredContent,
+        {
+          model: request.options?.models?.preferredModel || 'gpt-5',
+          steps: 1,
+          toolCalls: 0,
+        },
+      );
+
+      safeEmit({
+        type: 'final',
+        message: {
+          id: assistantMessage.id,
+          role: 'assistant',
+          content: filteredContent,
+          contentType: 'text',
+        },
+        metadata: {
+          modelUsed:
+            request.options?.models?.preferredModel || 'gpt-5',
+          tokensUsed: {
+            input: usage?.inputTokens || 0,
+            output: usage?.outputTokens || 0,
+          },
+          agentActivity: [
+            {
+              agent: 'default',
+              steps: 1,
+              toolCalls: 0,
+            },
+          ],
+          conversationId: conversation.id,
+          executionTime: Date.now() - startTime,
+        },
+      });
+
+      emitter.complete();
+    } catch (error: any) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error('Streaming orchestration error', error);
+      safeEmit({ type: 'error', error: message });
+      emitter.complete();
     }
   }
 }

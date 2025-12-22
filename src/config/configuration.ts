@@ -48,7 +48,7 @@ export default () => ({
   },
 
   models: {
-    defaultModel: process.env.DEFAULT_MODEL || 'gpt-4-turbo-preview',
+    defaultModel: process.env.DEFAULT_MODEL || 'gpt-5',
     defaultTemperature:
       parseFloat(process.env.DEFAULT_TEMPERATURE || '0.7') || 0.7,
     defaultMaxTokens:

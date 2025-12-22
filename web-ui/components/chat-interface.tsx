@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { apiClient } from '@/lib/api-client';
-import { Message, OrchestrateRequest } from '@/lib/types';
+import { Message, OrchestrateRequest, StreamEvent } from '@/lib/types';
 import { ChatMessage } from './chat-message';
 import { ChatInput } from './chat-input';
 import { OptionsPanel } from './options-panel';
@@ -42,7 +42,7 @@ export function ChatInterface() {
   }, [messages]);
 
   const handleSendMessage = async (content: string) => {
-    if (!content.trim()) return;
+    if (!content.trim() || isLoading) return;
 
     const userMessage: Message = {
       id: `user-${Date.now()}`,
@@ -51,7 +51,15 @@ export function ChatInterface() {
       timestamp: new Date(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    const tempAssistantId = `assistant-${Date.now()}`;
+    const assistantPlaceholder: Message = {
+      id: tempAssistantId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date(),
+    };
+
+    setMessages((prev) => [...prev, userMessage, assistantPlaceholder]);
     setIsLoading(true);
     setError(null);
 
@@ -63,37 +71,58 @@ export function ChatInterface() {
           content: { text: content },
         },
         options,
-        streaming: false,
+        streaming: true,
       };
 
-      const response = await apiClient.orchestrate(request);
-
-      // Update conversation ID
-      if (!conversationId) {
-        setConversationId(response.conversationId);
-      }
-
-      const assistantMessage: Message = {
-        id: response.message.id,
-        role: 'assistant',
-        content: response.message.content,
-        timestamp: new Date(),
+      const updateAssistant = (updater: (current: Message) => Message) => {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === tempAssistantId ? updater(m) : m)),
+        );
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
+      await apiClient.streamOrchestrate(request, (event: StreamEvent) => {
+        if (event.type === 'token') {
+          updateAssistant((m) => ({ ...m, content: m.content + event.content }));
+        } else if (event.type === 'final') {
+          // Capture conversation id when available
+          const convoId = (event.metadata as any)?.conversationId as string | undefined;
+          if (convoId && !conversationId) {
+            setConversationId(convoId);
+          }
+
+          updateAssistant(() => ({
+            id: event.message.id,
+            role: event.message.role,
+            content: event.message.content,
+            timestamp: new Date(),
+          }));
+          setIsLoading(false);
+        } else if (event.type === 'error') {
+          setError(event.error || 'Streaming error');
+          updateAssistant(() => ({
+            id: `error-${Date.now()}`,
+            role: 'assistant',
+            content: `Error: ${event.error || 'Unknown error'}`,
+            timestamp: new Date(),
+          }));
+          setIsLoading(false);
+        }
+      });
     } catch (err: any) {
-      console.error('Failed to send message:', err);
+      console.error('Failed to stream message:', err);
       setError(err.message || 'Failed to send message');
-
-      // Add error message to chat
-      const errorMessage: Message = {
-        id: `error-${Date.now()}`,
-        role: 'assistant',
-        content: `Error: ${err.message || 'Failed to process your request. Please try again.'}`,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
-    } finally {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === tempAssistantId
+            ? {
+                id: `error-${Date.now()}`,
+                role: 'assistant',
+                content: `Error: ${err.message || 'Failed to process your request. Please try again.'}`,
+                timestamp: new Date(),
+              }
+            : m,
+        ),
+      );
       setIsLoading(false);
     }
   };

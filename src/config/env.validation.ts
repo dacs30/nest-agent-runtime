@@ -42,7 +42,7 @@ export const envSchema = z.object({
   DEFAULT_HISTORY_WINDOW: z.string().optional().default('10'),
 
   // Model Defaults
-  DEFAULT_MODEL: z.string().optional().default('gpt-4-turbo-preview'),
+  DEFAULT_MODEL: z.string().optional().default('gpt-5'),
   DEFAULT_TEMPERATURE: z.string().optional().default('0.7'),
   DEFAULT_MAX_TOKENS: z.string().optional().default('4096'),
 
