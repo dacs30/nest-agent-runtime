@@ -2,6 +2,8 @@
 
 A production-ready LLM orchestration service built with NestJS that provides intelligent multi-agent reasoning, tool execution, RAG capabilities, and conversation management. The system features **adaptive planning** that automatically decides whether to use complex multi-step orchestration or simple direct responses based on query complexity.
 
+You will need docker running a Redis server btw.
+
 This was a personal projec build with Claude code on a rainy Sunday.
 
 ## What This Project Is
