@@ -1,0 +1,32 @@
+{
+  "description": "Example orchestration request using RAG with Ragie AI",
+  "request": {
+    "input": {
+      "type": "text",
+      "content": "What are the key features of our product?"
+    },
+    "options": {
+      "context": {
+        "useRag": true,
+        "ragQuery": "product features benefits capabilities",
+        "historyWindow": 5,
+        "includeHistory": true
+      },
+      "models": {
+        "preferredModel": "gpt-5",
+        "temperature": 0.7
+      },
+      "response": {
+        "format": "markdown",
+        "includeIntermediateSteps": false
+      }
+    },
+    "streaming": false
+  },
+  "notes": [
+    "Before running this request, upload your product documentation to Ragie",
+    "Documents should be tagged with userId metadata for filtering",
+    "Ragie automatically chunks and indexes documents for optimal retrieval",
+    "The system will fall back to Supabase pgvector if Ragie is unavailable"
+  ]
+}
