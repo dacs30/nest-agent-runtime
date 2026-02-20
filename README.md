@@ -4,7 +4,7 @@ A production-ready LLM orchestration service built with NestJS that provides int
 
 You will need docker running a Redis server btw.
 
-This was a personal projec build with Claude code on a rainy Sunday.
+This was a personal project build with Claude code on a rainy Sunday.
 
 ## What This Project Is
 
