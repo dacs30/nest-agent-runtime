@@ -30,6 +30,12 @@ export interface ExecutionResult {
   metadata: {
     stepsExecuted: number;
     toolCallsMade: number;
+    tokensUsed: {
+      input: number;
+      output: number;
+      total: number;
+    };
+    modelUsed?: string;
   };
 }
 
@@ -61,6 +67,9 @@ export class ExecutionEngineService {
       output: string;
     }> = [];
     let toolCallsMade = 0;
+    let totalInputTokens = 0;
+    let totalOutputTokens = 0;
+    let lastModelUsed: string | undefined;
 
     try {
       for (const step of plan.steps) {
@@ -77,6 +86,11 @@ export class ExecutionEngineService {
         });
 
         toolCallsMade += stepResult.toolCalls || 0;
+        totalInputTokens += stepResult.tokensUsed?.input || 0;
+        totalOutputTokens += stepResult.tokensUsed?.output || 0;
+        if (stepResult.modelUsed) {
+          lastModelUsed = stepResult.modelUsed;
+        }
         context.currentStep++;
       }
 
@@ -89,6 +103,12 @@ export class ExecutionEngineService {
         metadata: {
           stepsExecuted: executedSteps.length,
           toolCallsMade,
+          tokensUsed: {
+            input: totalInputTokens,
+            output: totalOutputTokens,
+            total: totalInputTokens + totalOutputTokens,
+          },
+          modelUsed: lastModelUsed,
         },
       };
     } catch (error: any) {
@@ -101,6 +121,12 @@ export class ExecutionEngineService {
         metadata: {
           stepsExecuted: executedSteps.length,
           toolCallsMade,
+          tokensUsed: {
+            input: totalInputTokens,
+            output: totalOutputTokens,
+            total: totalInputTokens + totalOutputTokens,
+          },
+          modelUsed: lastModelUsed,
         },
       };
     }
@@ -112,7 +138,7 @@ export class ExecutionEngineService {
   private async executeStep(
     step: PlanStep,
     context: ExecutionContext,
-  ): Promise<{ output: string; toolCalls: number }> {
+  ): Promise<{ output: string; toolCalls: number; tokensUsed?: { input: number; output: number }; modelUsed?: string }> {
     this.logger.log(`Executing step ${step.stepNumber}: ${step.action}`);
 
     // Create agent step in database
@@ -157,9 +183,14 @@ export class ExecutionEngineService {
         completed_at: new Date(),
       });
 
+      const usage = agentOutput.metadata?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
       return {
         output: agentOutput.content,
         toolCalls,
+        tokensUsed: usage
+          ? { input: usage.inputTokens || 0, output: usage.outputTokens || 0 }
+          : undefined,
+        modelUsed: agentOutput.metadata?.model as string | undefined,
       };
     } catch (error: any) {
       this.logger.error(`Error in step ${step.stepNumber}`, error);

@@ -136,6 +136,8 @@ export class OrchestrationService {
       let agentUsed: string;
       let stepsExecuted = 0;
       let toolCallsMade = 0;
+      let tokensUsed = { input: 0, output: 0 };
+      let modelUsed: string | undefined;
 
       if (needsPlanning) {
         this.logger.log('Complex request detected - using planner');
@@ -171,6 +173,11 @@ export class OrchestrationService {
         agentUsed = 'planner';
         stepsExecuted = executionResult.metadata.stepsExecuted;
         toolCallsMade = executionResult.metadata.toolCallsMade;
+        tokensUsed = {
+          input: executionResult.metadata.tokensUsed.input,
+          output: executionResult.metadata.tokensUsed.output,
+        };
+        modelUsed = executionResult.metadata.modelUsed;
       } else {
         this.logger.log('Simple request detected - using default agent');
 
@@ -190,6 +197,12 @@ export class OrchestrationService {
         agentUsed = 'default';
         stepsExecuted = 1;
         toolCallsMade = 0;
+        const usage = agentResult.metadata?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
+        tokensUsed = {
+          input: usage?.inputTokens || 0,
+          output: usage?.outputTokens || 0,
+        };
+        modelUsed = agentResult.metadata?.model as string | undefined;
       }
 
       // 6. Filter PII if enabled
@@ -202,7 +215,7 @@ export class OrchestrationService {
         conversation.id,
         filteredContent,
         {
-                model: 'gpt-5',
+          model: modelUsed,
           steps: stepsExecuted,
           toolCalls: toolCallsMade,
         },
@@ -218,10 +231,10 @@ export class OrchestrationService {
           contentType: 'text',
         },
         metadata: {
-          modelUsed: 'gpt-4-turbo-preview',
+          modelUsed: modelUsed || 'unknown',
           tokensUsed: {
-            input: 0, // TODO: Calculate
-            output: 0,
+            input: tokensUsed.input,
+            output: tokensUsed.output,
           },
           agentActivity: [
             {
@@ -347,7 +360,7 @@ export class OrchestrationService {
           conversation.id,
           filteredContent,
           {
-            model: 'gpt-5',
+            model: executionResult.metadata.modelUsed,
             steps: executionResult.metadata.stepsExecuted,
             toolCalls: executionResult.metadata.toolCallsMade,
           },
@@ -362,8 +375,11 @@ export class OrchestrationService {
             contentType: 'text',
           },
           metadata: {
-            modelUsed: 'gpt-5',
-            tokensUsed: { input: 0, output: 0 },
+            modelUsed: executionResult.metadata.modelUsed || 'unknown',
+            tokensUsed: {
+              input: executionResult.metadata.tokensUsed.input,
+              output: executionResult.metadata.tokensUsed.output,
+            },
             agentActivity: [
               {
                 agent: 'planner',
