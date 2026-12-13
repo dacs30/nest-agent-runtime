@@ -3,7 +3,7 @@ export interface ConversationAnalytics {
     id: string;
     user_id: string;
     title: string;
-    metadata: Record<string, any>;
+    metadata: Record<string, unknown>;
     created_at: string;
     updated_at: string;
   };
@@ -11,9 +11,9 @@ export interface ConversationAnalytics {
     id: string;
     conversation_id: string;
     role: 'user' | 'assistant' | 'system';
-    content: Record<string, any>;
+    content: { content?: string } & Record<string, unknown>;
     content_type: string;
-    metadata: Record<string, any>;
+    metadata: Record<string, unknown>;
     created_at: string;
   }>;
   agentSteps: Array<{
@@ -22,10 +22,10 @@ export interface ConversationAnalytics {
     message_id: string | null;
     agent_name: string;
     step_number: number;
-    input: Record<string, any>;
-    output: Record<string, any>;
+    input: Record<string, unknown>;
+    output: Record<string, unknown>;
     status: 'pending' | 'running' | 'completed' | 'failed';
-    metadata: Record<string, any>;
+    metadata: Record<string, unknown>;
     created_at: string;
     completed_at: string | null;
   }>;
@@ -33,11 +33,11 @@ export interface ConversationAnalytics {
     id: string;
     agent_step_id: string;
     tool_name: string;
-    input: Record<string, any>;
-    output: Record<string, any>;
+    input: Record<string, unknown>;
+    output: Record<string, unknown>;
     status: 'pending' | 'running' | 'completed' | 'failed';
     confidence_score: number | null;
-    metadata: Record<string, any>;
+    metadata: Record<string, unknown>;
     created_at: string;
   }>;
   stats: {

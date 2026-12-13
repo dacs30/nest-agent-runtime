@@ -9,15 +9,15 @@ interface OptionsPanelProps {
 }
 
 export function OptionsPanel({ options, onChange, onClose }: OptionsPanelProps) {
-  const updateOption = (path: string[], value: any) => {
+  const updateOption = (path: string[], value: unknown) => {
     const newOptions = { ...options };
-    let current: any = newOptions;
+    let current: Record<string, unknown> = newOptions;
 
     for (let i = 0; i < path.length - 1; i++) {
       if (!current[path[i]]) {
         current[path[i]] = {};
       }
-      current = current[path[i]];
+      current = current[path[i]] as Record<string, unknown>;
     }
 
     current[path[path.length - 1]] = value;

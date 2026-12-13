@@ -85,7 +85,7 @@ export function ChatInterface() {
           updateAssistant((m) => ({ ...m, content: m.content + event.content }));
         } else if (event.type === 'final') {
           // Capture conversation id when available
-          const convoId = (event.metadata as any)?.conversationId as string | undefined;
+          const convoId = event.metadata?.conversationId as string | undefined;
           if (convoId && !conversationId) {
             setConversationId(convoId);
           }
@@ -108,16 +108,17 @@ export function ChatInterface() {
           setIsLoading(false);
         }
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to stream message:', err);
-      setError(err.message || 'Failed to send message');
+      const errorMessage = err instanceof Error ? err.message : '';
+      setError(errorMessage || 'Failed to send message');
       setMessages((prev) =>
         prev.map((m) =>
           m.id === tempAssistantId
             ? {
                 id: `error-${Date.now()}`,
                 role: 'assistant',
-                content: `Error: ${err.message || 'Failed to process your request. Please try again.'}`,
+                content: `Error: ${errorMessage || 'Failed to process your request. Please try again.'}`,
                 timestamp: new Date(),
               }
             : m,

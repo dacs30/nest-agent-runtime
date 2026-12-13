@@ -4,7 +4,7 @@ export interface OrchestrateRequest {
   conversationId?: string;
   input: {
     type: 'text' | 'json' | 'image' | 'audio';
-    content: string | Record<string, any>;
+    content: string | Record<string, unknown>;
   };
   options?: {
     execution?: {
@@ -77,16 +77,16 @@ export interface OrchestrateResponse {
     stepNumber: number;
     agent: string;
     action: string;
-    result: any;
+    result: unknown;
   }>;
 }
 
 export type StreamEvent =
   | { type: 'token'; content: string }
   | { type: 'agent_start'; agent: string }
-  | { type: 'agent_end'; agent: string; output: any }
-  | { type: 'tool_call'; tool: string; input: any }
-  | { type: 'tool_result'; tool: string; output: any }
+  | { type: 'agent_end'; agent: string; output: unknown }
+  | { type: 'tool_call'; tool: string; input: unknown }
+  | { type: 'tool_result'; tool: string; output: unknown }
   | {
       type: 'final';
       message: {
@@ -95,7 +95,7 @@ export type StreamEvent =
         content: string;
         contentType?: string;
       };
-      metadata: any;
+      metadata: Record<string, unknown>;
     }
   | { type: 'error'; error: string };
 

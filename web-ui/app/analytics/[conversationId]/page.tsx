@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ConversationAnalytics } from '@/lib/analytics-types';
 
@@ -13,30 +14,30 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const fetchAnalytics = async () => {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+        const apiPrefix = process.env.NEXT_PUBLIC_API_PREFIX || '/api/v1';
+
+        const response = await fetch(
+          `${apiUrl}${apiPrefix}/conversations/${conversationId}/analytics`
+        );
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch analytics');
+        }
+
+        const data = await response.json();
+        setAnalytics(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchAnalytics();
   }, [conversationId]);
-
-  const fetchAnalytics = async () => {
-    try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-      const apiPrefix = process.env.NEXT_PUBLIC_API_PREFIX || '/api/v1';
-
-      const response = await fetch(
-        `${apiUrl}${apiPrefix}/conversations/${conversationId}/analytics`
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch analytics');
-      }
-
-      const data = await response.json();
-      setAnalytics(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -68,12 +69,12 @@ export default function AnalyticsPage() {
                 ID: {conversationId}
               </p>
             </div>
-            <a
+            <Link
               href="/"
               className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
             >
               Back to Chat
-            </a>
+            </Link>
           </div>
         </div>
       </div>
